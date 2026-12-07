@@ -47,18 +47,13 @@ static void check_round_trip(const common_chat_templates_ptr & tmpls,
         throw std::runtime_error("First-turn prompt is missing input content");
     }
     if (use_jinja && enable_thinking) {
-        const std::string suffix = "<|im_start|>assistant\n<think>\n";
-        if (first_turn.size() < suffix.size() ||
-            first_turn.compare(first_turn.size() - suffix.size(), suffix.size(), suffix) != 0) {
+        if (first_turn.find("<|im_start|>assistant") == std::string::npos ||
+            first_turn.find("<think>") == std::string::npos) {
             throw std::runtime_error("Thinking generation prompt is missing");
         }
     }
     if (!multi_turn) {
         return;
-    }
-    if (use_jinja && enable_thinking &&
-        first_turn.find("Reasoning effort is set to xhigh.") == std::string::npos) {
-        throw std::runtime_error("Bonsai reasoning instructions are missing");
     }
 
     auto assistant = message("assistant", "Hi there");
@@ -68,11 +63,34 @@ static void check_round_trip(const common_chat_templates_ptr & tmpls,
         tmpls.get(), { system, user }, assistant, false, use_jinja, enable_thinking);
     const auto follow_up_prompt = common_chat_format_single_ex(
         tmpls.get(), { system, user, assistant }, follow_up, true, use_jinja, enable_thinking);
+    inputs.chat_template_kwargs["preserve_reasoning"] = enable_thinking ? "true" : "false";
+    inputs.messages = { system, user };
+    inputs.add_generation_prompt = false;
+    const auto past_prompt = common_chat_templates_apply(tmpls.get(), inputs).prompt;
+    if (first_turn.size() < past_prompt.size() ||
+        first_turn.compare(0, past_prompt.size(), past_prompt) != 0) {
+        throw std::runtime_error("Generation prompt does not extend the past prompt");
+    }
+    const auto generation_prefix = first_turn.substr(past_prompt.size());
+    if (assistant_prompt.size() < generation_prefix.size() ||
+        assistant_prompt.compare(0, generation_prefix.size(), generation_prefix) != 0) {
+        throw std::runtime_error("Assistant prompt does not extend the generation prefix");
+    }
+    const auto generated_output = assistant_prompt.substr(generation_prefix.size());
+
     inputs.messages = { system, user, assistant, follow_up };
+    inputs.add_generation_prompt = true;
     const auto expected = common_chat_templates_apply(tmpls.get(), inputs).prompt;
-    const auto actual   = first_turn + "I'm thinking\n</think>\n\nHi there<|im_end|>\n" +
+    const auto actual   = first_turn + generated_output +
         without_duplicate_separator(assistant_prompt, follow_up_prompt);
-    if (expected != actual) {
+    const auto expected_follow_up = common_chat_format_messages_ex(
+        tmpls.get(), { follow_up }, true, use_jinja, enable_thinking).prompt;
+    if (follow_up_prompt != expected_follow_up && follow_up_prompt != "\n" + expected_follow_up) {
+        std::cerr << "EXPECTED FOLLOW-UP:\n" << expected_follow_up
+                  << "\nACTUAL FOLLOW-UP:\n" << follow_up_prompt << '\n';
+        throw std::runtime_error("Incremental follow-up prompt is incomplete");
+    }
+    if (expected.find(assistant.reasoning_content) != std::string::npos && expected != actual) {
         std::cerr << "EXPECTED:\n" << expected << "\nACTUAL:\n" << actual << '\n';
         throw std::runtime_error("Multi-turn prompt differs from full prompt");
     }

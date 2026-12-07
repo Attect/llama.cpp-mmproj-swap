@@ -624,6 +624,7 @@ common_chat_params common_chat_format_messages_ex(const struct common_chat_templ
     inputs.add_bos               = tmpls->add_bos;
     inputs.add_eos               = tmpls->add_eos;
     inputs.enable_thinking       = enable_thinking;
+    inputs.chat_template_kwargs["preserve_reasoning"] = enable_thinking ? "true" : "false";
     return common_chat_templates_apply(tmpls, inputs);
 }
 
@@ -638,6 +639,7 @@ std::string common_chat_format_single_ex(const struct common_chat_templates * tm
     inputs.add_bos         = tmpls->add_bos;
     inputs.add_eos         = tmpls->add_eos;
     inputs.enable_thinking = enable_thinking;
+    inputs.chat_template_kwargs["preserve_reasoning"] = enable_thinking ? "true" : "false";
 
     std::string fmt_past_msg;
     if (!past_msg.empty()) {
@@ -654,8 +656,21 @@ std::string common_chat_format_single_ex(const struct common_chat_templates * tm
     inputs.messages.push_back(new_msg);
     inputs.add_generation_prompt = add_ass;
     auto fmt_new_msg             = common_chat_templates_apply(tmpls, inputs).prompt;
+    if (fmt_past_msg.size() > fmt_new_msg.size() ||
+        fmt_new_msg.compare(0, fmt_past_msg.size(), fmt_past_msg) != 0) {
+        // Some thinking templates intentionally omit older reasoning when a new
+        // user turn is added. Render only the new turn instead of slicing at a
+        // byte offset that no longer belongs to a common prefix.
+        if (!use_jinja || new_msg.role != "user") {
+            throw std::runtime_error("Chat template rewrote prior history; incremental formatting is unsafe");
+        }
+        inputs.messages              = { new_msg };
+        inputs.add_generation_prompt = add_ass;
+        ss << common_chat_templates_apply(tmpls, inputs).prompt;
+        return ss.str();
+    }
     // get the diff part
-    ss << fmt_new_msg.substr(fmt_past_msg.size(), fmt_new_msg.size() - fmt_past_msg.size());
+    ss << fmt_new_msg.substr(fmt_past_msg.size());
     return ss.str();
 }
 

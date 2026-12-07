@@ -201,6 +201,8 @@ llama_test(test-jinja NAME test-jinja-py ARGS -py LABEL python)
 llama_build_and_test(test-chat-auto-parser.cpp WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 llama_build_and_test(test-chat-template.cpp)
 llama_build_and_test(test-chat-format-single.cpp WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+llama_test(test-chat-format-single NAME test-chat-format-single-lfm3-multi ARGS models/templates/LFM3.jinja multi WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
+llama_test(test-chat-format-single NAME test-chat-format-single-bonsai-multi ARGS models/templates/Qwen3.5-4B.jinja multi WORKING_DIRECTORY ${PROJECT_SOURCE_DIR})
 llama_build_and_test(test-log.cpp)
 llama_build_and_test(
     test-peg-parser.cpp
