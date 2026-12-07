@@ -612,6 +612,21 @@ std::string common_chat_format_single(const struct common_chat_templates * tmpls
     return common_chat_format_single_ex(tmpls, past_msg, new_msg, add_ass, use_jinja, /* enable_thinking */ true);
 }
 
+common_chat_params common_chat_format_messages_ex(const struct common_chat_templates * tmpls,
+                                                  const std::vector<common_chat_msg> & messages,
+                                                  bool                                 add_ass,
+                                                  bool                                 use_jinja,
+                                                  bool                                 enable_thinking) {
+    common_chat_templates_inputs inputs;
+    inputs.messages              = messages;
+    inputs.add_generation_prompt = add_ass;
+    inputs.use_jinja             = use_jinja;
+    inputs.add_bos               = tmpls->add_bos;
+    inputs.add_eos               = tmpls->add_eos;
+    inputs.enable_thinking       = enable_thinking;
+    return common_chat_templates_apply(tmpls, inputs);
+}
+
 std::string common_chat_format_single_ex(const struct common_chat_templates * tmpls,
                                          const std::vector<common_chat_msg> & past_msg,
                                          const common_chat_msg &              new_msg,

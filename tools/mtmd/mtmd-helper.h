@@ -80,6 +80,21 @@ MTMD_API int32_t mtmd_helper_eval_chunks(mtmd_context * ctx,
                                          bool logits_last,
                                          llama_pos * new_n_past);
 
+// Optional token progress for prompt evaluation. Called after each successful batch.
+typedef void (*mtmd_helper_prefill_progress_callback)(size_t done, size_t total, void * user_data);
+
+// mtmd_helper_eval_chunks() with per-batch token progress.
+MTMD_API int32_t mtmd_helper_eval_chunks_with_progress(mtmd_context * ctx,
+                                         struct llama_context * lctx,
+                                         const mtmd_input_chunks * chunks,
+                                         llama_pos n_past,
+                                         llama_seq_id seq_id,
+                                         int32_t n_batch,
+                                         bool logits_last,
+                                         llama_pos * new_n_past,
+                                         mtmd_helper_prefill_progress_callback progress_cb,
+                                         void * progress_user_data);
+
 // works like mtmd_helper_eval_chunks(), but only for a single chunk
 // this function is NOT thread-safe
 MTMD_API int32_t mtmd_helper_eval_chunk_single(mtmd_context * ctx,

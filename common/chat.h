@@ -331,8 +331,15 @@ std::string common_chat_format_single(const struct common_chat_templates * tmpls
                                       bool                                 add_ass,
                                       bool                                 use_jinja);
 
-// Same as above, but lets the caller force use_jinja + pass the enable_thinking
-// template kwarg (the plain variant's legacy path cannot carry kwargs).
+// Format a complete message list with the model's BOS/EOS and thinking settings.
+common_chat_params common_chat_format_messages_ex(const struct common_chat_templates * tmpls,
+                                                  const std::vector<common_chat_msg> & messages,
+                                                  bool                                 add_ass,
+                                                  bool                                 use_jinja,
+                                                  bool                                 enable_thinking);
+
+// Format one incremental message with an explicit enable_thinking template kwarg
+// (the plain variant's legacy path cannot carry kwargs).
 // Used by MoeApk's ai_chat.cpp for the "deep thinking" toggle.
 std::string common_chat_format_single_ex(const struct common_chat_templates * tmpls,
                                          const std::vector<common_chat_msg> & past_msg,

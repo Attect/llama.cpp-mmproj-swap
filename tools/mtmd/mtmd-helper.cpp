@@ -335,14 +335,18 @@ int32_t mtmd_helper_decode_image_chunk(
     return 0;
 }
 
-int32_t mtmd_helper_eval_chunk_single(mtmd_context * ctx,
+static int32_t mtmd_helper_eval_chunk_single_impl(mtmd_context * ctx,
         struct llama_context * lctx,
         const mtmd_input_chunk * chunk,
         llama_pos n_past,
         llama_seq_id seq_id,
         int32_t n_batch,
         bool logits_last,
-        llama_pos * new_n_past) {
+        llama_pos * new_n_past,
+        size_t * completed,
+        size_t total,
+        mtmd_helper_prefill_progress_callback progress_cb,
+        void * progress_user_data) {
     GGML_ASSERT(n_batch > 0);
     int32_t ret;
     llama_batch text_batch = llama_batch_init(n_batch, 0, 1);
@@ -375,6 +379,10 @@ int32_t mtmd_helper_eval_chunk_single(mtmd_context * ctx,
                 llama_batch_free(text_batch);
                 return ret;
             }
+            if (progress_cb) {
+                *completed += text_batch.n_tokens;
+                progress_cb(*completed, total, progress_user_data);
+            }
             *new_n_past += text_batch.n_tokens;
         }
 
@@ -400,12 +408,28 @@ int32_t mtmd_helper_eval_chunk_single(mtmd_context * ctx,
             llama_batch_free(text_batch);
             return ret;
         }
+        if (progress_cb) {
+            *completed += mtmd_input_chunk_get_n_tokens(chunk);
+            progress_cb(*completed, total, progress_user_data);
+        }
     } else {
         GGML_ABORT("chunk type not supported");
     }
 
     llama_batch_free(text_batch);
     return 0;
+}
+
+int32_t mtmd_helper_eval_chunk_single(mtmd_context * ctx,
+        struct llama_context * lctx,
+        const mtmd_input_chunk * chunk,
+        llama_pos n_past,
+        llama_seq_id seq_id,
+        int32_t n_batch,
+        bool logits_last,
+        llama_pos * new_n_past) {
+    return mtmd_helper_eval_chunk_single_impl(ctx, lctx, chunk, n_past, seq_id, n_batch,
+            logits_last, new_n_past, nullptr, 0, nullptr, nullptr);
 }
 
 int32_t mtmd_helper_eval_chunks(mtmd_context * ctx,
@@ -416,17 +440,35 @@ int32_t mtmd_helper_eval_chunks(mtmd_context * ctx,
                                 int32_t n_batch,
                                 bool logits_last,
                                 llama_pos * new_n_past) {
+    return mtmd_helper_eval_chunks_with_progress(ctx, lctx, chunks, n_past, seq_id, n_batch,
+            logits_last, new_n_past, nullptr, nullptr);
+}
+
+int32_t mtmd_helper_eval_chunks_with_progress(mtmd_context * ctx,
+                                struct llama_context * lctx,
+                                const mtmd_input_chunks * chunks,
+                                llama_pos n_past,
+                                llama_seq_id seq_id,
+                                int32_t n_batch,
+                                bool logits_last,
+                                llama_pos * new_n_past,
+                                mtmd_helper_prefill_progress_callback progress_cb,
+                                void * progress_user_data) {
     size_t n_chunks = mtmd_input_chunks_size(chunks);
     if (n_chunks == 0) {
         LOG_WRN("no chunks to eval\n");
         return 0;
     }
 
+    const size_t total = mtmd_helper_get_n_tokens(chunks);
+    size_t completed = 0;
+    if (progress_cb) progress_cb(0, total, progress_user_data);
     for (size_t i = 0; i < n_chunks; i++) {
         bool chunk_logits_last = (i == n_chunks - 1) && logits_last;
         auto chunk = mtmd_input_chunks_get(chunks, i);
 
-        int32_t res = mtmd_helper_eval_chunk_single(ctx, lctx, chunk, n_past, seq_id, n_batch, chunk_logits_last, &n_past);
+        int32_t res = mtmd_helper_eval_chunk_single_impl(ctx, lctx, chunk, n_past, seq_id, n_batch,
+                chunk_logits_last, &n_past, &completed, total, progress_cb, progress_user_data);
         if (res != 0) {
             LOG_ERR("failed to eval chunk %zu\n", i);
             return res;
